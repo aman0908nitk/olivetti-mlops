@@ -79,8 +79,7 @@ This project builds a complete MLOps pipeline around a face recognition model:
 ```bash
 git clone <your-repo-url>
 cd <repo-name>
-python3 -m venv venv
-source venv/bin/activate          # Windows: venv\Scripts\activate
+conda activate mlops #activating mlops environment
 pip install -r requirements.txt
 ```
 
@@ -128,13 +127,13 @@ Check workflow runs at: `GitHub repo → Actions tab`
 ### Build image
 
 ```bash
-docker build -t YOUR_USERNAME/olivetti-classifier:latest .
+docker build -t g25ai1006/olivetti-classifier:latest .
 ```
 
 ### Test locally
 
 ```bash
-docker run -p 5000:5000 YOUR_USERNAME/olivetti-classifier:latest
+docker run -p 5001:5000 YOUR_USERNAME/olivetti-classifier:latest
 # Visit http://localhost:5000
 ```
 
@@ -142,7 +141,7 @@ docker run -p 5000:5000 YOUR_USERNAME/olivetti-classifier:latest
 
 ```bash
 docker login
-docker push YOUR_USERNAME/olivetti-classifier:latest
+docker push g25ai1006/olivetti-classifier:latest
 ```
 
 ---
@@ -153,7 +152,7 @@ docker push YOUR_USERNAME/olivetti-classifier:latest
 
 Edit `deployment.yaml` line:
 ```yaml
-image: YOUR_DOCKERHUB_USERNAME/olivetti-classifier:latest
+image: g25ai1006/olivetti-classifier:latest
 ```
 
 ### Start Minikube
@@ -223,6 +222,3 @@ kubectl get pods --watch   # Watch the new pod spin up
 - **Split:** 70% train (280 samples) / 30% test (120 samples), stratified
 - **Persistence:** `joblib.dump()` → `savedmodel.pth`
 
----
-
-*Built for the PGD MLOps Major Assignment.*
