@@ -1,0 +1,13 @@
+# Core ML dependencies
+scikit-learn==1.6.1
+joblib==1.4.2
+numpy==2.2.3
+
+# Web framework
+flask==3.1.0
+
+# Image handling (used by app.py to process uploaded images)
+Pillow==11.1.0
+
+# WSGI server (used in Docker instead of Flask's dev server)
+gunicorn==23.0.0

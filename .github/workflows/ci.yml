@@ -1,0 +1,101 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# .github/workflows/ci.yml
+#
+# GitHub Actions CI workflow for the Olivetti Face Classifier.
+#
+# WHEN does it run?
+#   - On every 'git push' to ANY branch (push: branches: ["**"])
+#   - On every Pull Request targeting 'main' or 'dev'
+#
+# WHAT does it do?
+#   Job: check_working_repo
+#     1. Check out the repo code onto the GitHub runner VM
+#     2. Set up Python 3.11
+#     3. Cache pip packages (speeds up subsequent runs)
+#     4. Install all dependencies from requirements.txt
+#     5. Run train.py  → produces savedmodel.pth
+#     6. Run test.py   → loads savedmodel.pth, prints accuracy
+#
+# WHY does this matter?
+#   Every push is automatically verified. If train.py or test.py break
+#   (e.g. a bad import, wrong path), GitHub Actions flags it immediately
+#   with a red ✗ on the commit — before anyone reviews or merges.
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: CI – Train & Test Model   # Name shown in the GitHub Actions tab
+
+# ── Trigger conditions ────────────────────────────────────────────────────────
+on:
+  push:
+    branches:
+      - "**"          # Run on push to every branch (main, dev, docker_cicd …)
+  pull_request:
+    branches:
+      - main
+      - dev
+
+# ── Jobs ──────────────────────────────────────────────────────────────────────
+jobs:
+
+  check_working_repo:             # ← exact job name required by the assignment
+    name: Train & Evaluate Model
+    runs-on: ubuntu-latest        # GitHub-hosted Linux runner (free for public repos)
+
+    steps:
+
+      # ── Step 1: Checkout ────────────────────────────────────────────────────
+      # actions/checkout clones your repository onto the runner so subsequent
+      # steps can access your files.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ── Step 2: Set up Python ────────────────────────────────────────────────
+      # actions/setup-python installs the specified Python version and adds it
+      # to PATH. We use 3.11 to match the Docker base image.
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # ── Step 3: Cache pip packages ───────────────────────────────────────────
+      # Caching the pip download cache means packages are not re-downloaded
+      # on every run — only when requirements.txt changes.
+      # This can cut install time from ~60 s to ~5 s.
+      - name: Cache pip dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          # Cache key: if requirements.txt changes, the cache is invalidated.
+          key: ${{ runner.os }}-pip-${{ hashFiles('requirements.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-
+
+      # ── Step 4: Install dependencies ─────────────────────────────────────────
+      # --upgrade pip: ensures pip itself is current (avoids resolver warnings).
+      # -r requirements.txt: installs every package listed in the file.
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # ── Step 5: Run train.py ──────────────────────────────────────────────────
+      # Trains the DecisionTreeClassifier and saves savedmodel.pth.
+      # If this step fails (e.g. import error), the workflow stops here.
+      - name: Train the model
+        run: python train.py
+
+      # ── Step 6: Run test.py ───────────────────────────────────────────────────
+      # Loads savedmodel.pth and prints test accuracy.
+      # The accuracy is visible in the GitHub Actions log.
+      - name: Evaluate model on test set
+        run: python test.py
+
+      # ── Step 7 (bonus): Upload savedmodel.pth as a build artifact ─────────────
+      # This makes the trained model downloadable from the GitHub Actions run page.
+      # Useful for debugging or passing the model to later jobs.
+      - name: Upload trained model artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: savedmodel
+          path: savedmodel.pth
+          retention-days: 7    # Auto-deleted after 7 days to save storage
