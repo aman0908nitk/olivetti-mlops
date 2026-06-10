@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Olivetti Face Classifier</title>
+
+  <!-- Google Fonts: Syne (display) + DM Mono (mono/code) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Mono:wght@400;500&display=swap"
+    rel="stylesheet"
+  />
+
+  <style>
+    /* ── CSS Variables ─────────────────────────────────────────────────── */
+    :root {
+      --bg:         #0d0f14;
+      --surface:    #151820;
+      --border:     #252836;
+      --accent:     #5c6bff;
+      --accent-glow:#5c6bff44;
+      --success:    #3ddc97;
+      --error:      #ff5c5c;
+      --text:       #e8eaf0;
+      --muted:      #7a7f96;
+      --radius:     12px;
+    }
+
+    /* ── Reset & Base ──────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Syne', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem 1rem;
+      /* subtle grid texture */
+      background-image:
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+
+    /* ── Card ──────────────────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 2.5rem 2.5rem 2rem;
+      width: 100%;
+      max-width: 500px;
+      box-shadow: 0 0 60px #0006, 0 0 0 1px var(--border);
+    }
+
+    /* ── Header ────────────────────────────────────────────────────────── */
+    .header { text-align: center; margin-bottom: 2rem; }
+
+    .badge {
+      display: inline-block;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.7rem;
+      letter-spacing: 0.12em;
+      background: var(--accent-glow);
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      border-radius: 100px;
+      padding: 3px 12px;
+      margin-bottom: 1rem;
+    }
+
+    h1 {
+      font-size: 1.8rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+
+    h1 span { color: var(--accent); }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.88rem;
+      margin-top: 0.5rem;
+      font-weight: 400;
+      line-height: 1.5;
+    }
+
+    /* ── Drop Zone ─────────────────────────────────────────────────────── */
+    .drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 2rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      position: relative;
+      margin-bottom: 1.2rem;
+    }
+
+    .drop-zone:hover,
+    .drop-zone.drag-over {
+      border-color: var(--accent);
+      background: var(--accent-glow);
+    }
+
+    .drop-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    .drop-icon {
+      font-size: 2.5rem;
+      margin-bottom: 0.5rem;
+      display: block;
+    }
+
+    .drop-label {
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .drop-label strong { color: var(--text); }
+
+    /* Preview thumbnail */
+    #preview {
+      max-width: 120px;
+      max-height: 120px;
+      border-radius: 8px;
+      margin: 0.8rem auto 0;
+      display: none;
+      border: 2px solid var(--accent);
+    }
+
+    /* ── Submit Button ─────────────────────────────────────────────────── */
+    .btn {
+      width: 100%;
+      padding: 0.85rem;
+      border: none;
+      border-radius: var(--radius);
+      background: var(--accent);
+      color: #fff;
+      font-family: 'Syne', sans-serif;
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+
+    .btn:hover:not(:disabled)  { opacity: 0.88; }
+    .btn:active:not(:disabled) { transform: scale(0.98); }
+    .btn:disabled              { opacity: 0.45; cursor: not-allowed; }
+
+    /* ── Loader ────────────────────────────────────────────────────────── */
+    .loader {
+      display: none;
+      text-align: center;
+      padding: 1rem 0;
+      color: var(--muted);
+      font-size: 0.85rem;
+      font-family: 'DM Mono', monospace;
+    }
+
+    .spinner {
+      width: 28px;
+      height: 28px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      margin: 0 auto 0.5rem;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Result Box ────────────────────────────────────────────────────── */
+    #result {
+      display: none;
+      margin-top: 1.5rem;
+      border-radius: var(--radius);
+      padding: 1.2rem 1.5rem;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.88rem;
+      line-height: 1.6;
+      border: 1px solid transparent;
+    }
+
+    #result.success {
+      background: #3ddc9715;
+      border-color: var(--success);
+      color: var(--success);
+    }
+
+    #result.error {
+      background: #ff5c5c15;
+      border-color: var(--error);
+      color: var(--error);
+    }
+
+    #result .result-label {
+      font-size: 0.7rem;
+      letter-spacing: 0.1em;
+      opacity: 0.7;
+      display: block;
+      margin-bottom: 0.3rem;
+    }
+
+    #result .result-id {
+      font-size: 2rem;
+      font-weight: 700;
+      font-family: 'Syne', sans-serif;
+      display: block;
+    }
+
+    /* ── Footer ────────────────────────────────────────────────────────── */
+    footer {
+      margin-top: 1.5rem;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.75rem;
+      font-family: 'DM Mono', monospace;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="card">
+    <!-- Header -->
+    <div class="header">
+      <div class="badge">MLOps · DecisionTree · sklearn</div>
+      <h1>Olivetti <span>Face</span><br>Classifier</h1>
+      <p class="subtitle">
+        Upload a 64×64 grayscale face image.<br>
+        The model predicts the person's ID (0 – 39).
+      </p>
+    </div>
+
+    <!-- Upload Form -->
+    <div class="drop-zone" id="dropZone">
+      <input type="file" id="fileInput" accept="image/*" />
+      <span class="drop-icon">🖼️</span>
+      <div class="drop-label"><strong>Click or drag</strong> an image here</div>
+      <div class="drop-label" style="font-size:0.75rem;margin-top:4px;">PNG · JPG · BMP · WEBP</div>
+      <img id="preview" alt="Preview" />
+    </div>
+
+    <button class="btn" id="predictBtn" disabled>Classify Face</button>
+
+    <!-- Loader -->
+    <div class="loader" id="loader">
+      <div class="spinner"></div>
+      Running inference…
+    </div>
+
+    <!-- Result -->
+    <div id="result">
+      <span class="result-label">PREDICTED PERSON ID</span>
+      <span class="result-id" id="resultId">—</span>
+      <span id="resultMsg"></span>
+    </div>
+  </div>
+
+  <footer>Olivetti Faces · 40 classes · DecisionTreeClassifier</footer>
+
+  <script>
+    const fileInput  = document.getElementById('fileInput');
+    const dropZone   = document.getElementById('dropZone');
+    const preview    = document.getElementById('preview');
+    const predictBtn = document.getElementById('predictBtn');
+    const loader     = document.getElementById('loader');
+    const result     = document.getElementById('result');
+    const resultId   = document.getElementById('resultId');
+    const resultMsg  = document.getElementById('resultMsg');
+
+    let selectedFile = null;
+
+    // ── File selection ──────────────────────────────────────────────────
+    fileInput.addEventListener('change', () => {
+      const f = fileInput.files[0];
+      if (f) handleFile(f);
+    });
+
+    function handleFile(file) {
+      selectedFile = file;
+      predictBtn.disabled = false;
+      hideResult();
+
+      // Show image preview
+      const reader = new FileReader();
+      reader.onload = e => {
+        preview.src = e.target.result;
+        preview.style.display = 'block';
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // ── Drag-and-drop ───────────────────────────────────────────────────
+    dropZone.addEventListener('dragover', e => {
+      e.preventDefault();
+      dropZone.classList.add('drag-over');
+    });
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.classList.remove('drag-over');
+    });
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-over');
+      const f = e.dataTransfer.files[0];
+      if (f) handleFile(f);
+    });
+
+    // ── Predict ─────────────────────────────────────────────────────────
+    predictBtn.addEventListener('click', async () => {
+      if (!selectedFile) return;
+
+      // Show loader, disable button
+      predictBtn.disabled = true;
+      loader.style.display = 'block';
+      hideResult();
+
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+
+      try {
+        const resp = await fetch('/predict', { method: 'POST', body: formData });
+        const data = await resp.json();
+
+        loader.style.display = 'none';
+
+        if (resp.ok && data.predicted_class !== undefined) {
+          showResult('success', data.predicted_class, data.message);
+        } else {
+          showResult('error', '!', data.error || 'Unknown error');
+        }
+      } catch (err) {
+        loader.style.display = 'none';
+        showResult('error', '!', 'Network error: ' + err.message);
+      } finally {
+        predictBtn.disabled = false;
+      }
+    });
+
+    // ── Helpers ─────────────────────────────────────────────────────────
+    function showResult(type, id, msg) {
+      result.className = type;
+      result.style.display = 'block';
+      resultId.textContent = id;
+      resultMsg.textContent = msg;
+    }
+
+    function hideResult() {
+      result.style.display = 'none';
+      result.className = '';
+    }
+  </script>
+</body>
+</html>

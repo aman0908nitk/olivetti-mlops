@@ -1,0 +1,144 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# deployment.yaml
+#
+# Kubernetes manifest file containing TWO resources separated by '---':
+#   1. Deployment  – manages 3 identical pod replicas running our Flask app
+#   2. Service     – exposes those pods via a NodePort so we can reach the app
+#
+# Apply with:  kubectl apply -f deployment.yaml
+# Delete with: kubectl delete -f deployment.yaml
+# ─────────────────────────────────────────────────────────────────────────────
+
+# ══════════════════════════════════════════════════════════════════════════════
+# RESOURCE 1 – Deployment
+# A Deployment tells Kubernetes:
+#   "Always keep exactly 3 copies (replicas) of this container running."
+# If a pod crashes or is deleted, the Deployment controller immediately
+# schedules a replacement — this is Kubernetes self-healing.
+# ══════════════════════════════════════════════════════════════════════════════
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: olivetti-classifier         # Internal name for this Deployment
+  labels:
+    app: olivetti-classifier
+
+spec:
+  # ── How many pod copies to maintain ─────────────────────────────────────────
+  replicas: 3                       # Kubernetes will always try to keep 3 pods up
+
+  # ── How Kubernetes finds the pods it manages ─────────────────────────────────
+  # The selector must match the labels in the pod template below.
+  selector:
+    matchLabels:
+      app: olivetti-classifier
+
+  # ── Rolling update strategy (default) ───────────────────────────────────────
+  # When you push a new image, K8s replaces pods one at a time (never taking
+  # all 3 down simultaneously), so the app stays available during updates.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1             # At most 1 pod down at any time
+      maxSurge: 1                   # At most 1 extra pod above replicas during update
+
+  # ── Pod template ─────────────────────────────────────────────────────────────
+  # This is the blueprint Kubernetes uses to create each pod.
+  template:
+    metadata:
+      labels:
+        app: olivetti-classifier    # MUST match selector.matchLabels above
+
+    spec:
+      containers:
+        - name: olivetti-classifier
+
+          # ── Image ────────────────────────────────────────────────────────────
+          image: g25ai1006/olivetti-classifier:latest
+
+          # imagePullPolicy:
+          #   Always   → always pull from registry (ensures latest tag is fresh)
+          #   IfNotPresent → use local cache if available (faster for testing)
+          imagePullPolicy: Always
+
+          # ── Port ─────────────────────────────────────────────────────────────
+          ports:
+            - containerPort: 5000   # Port gunicorn listens on inside the container
+
+          # ── Environment variables ─────────────────────────────────────────────
+          env:
+            - name: MODEL_PATH
+              value: "savedmodel.pth"
+            - name: FLASK_ENV
+              value: "production"
+
+          # ── Resource limits ───────────────────────────────────────────────────
+          # requests: minimum resources guaranteed to this container
+          # limits:   maximum resources it can use (prevents one pod starving others)
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu:    "100m"        # 100 millicores = 0.1 vCPU
+            limits:
+              memory: "256Mi"
+              cpu:    "500m"        # 500 millicores = 0.5 vCPU
+
+          # ── Health checks ─────────────────────────────────────────────────────
+          # livenessProbe:  if this fails, Kubernetes RESTARTS the container
+          # readinessProbe: if this fails, Kubernetes removes the pod from the
+          #                 Service's load balancer (no traffic sent to it)
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 5000
+            initialDelaySeconds: 15   # Wait 15 s after start before first check
+            periodSeconds: 20         # Check every 20 s
+            failureThreshold: 3       # Restart after 3 consecutive failures
+
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 5000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+
+---
+# ══════════════════════════════════════════════════════════════════════════════
+# RESOURCE 2 – Service (NodePort)
+# A Service gives the pods a stable network identity and exposes them.
+#
+# NodePort type:
+#   Kubernetes opens a port on EVERY node in the cluster (including the
+#   single Minikube node). Traffic to <NodeIP>:<nodePort> is load-balanced
+#   across all healthy pods.
+#
+# Port mapping:
+#   External browser → NodeIP:30007 (nodePort)
+#     → Service :80 (port)
+#       → Pod :5000 (targetPort)
+# ══════════════════════════════════════════════════════════════════════════════
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: olivetti-classifier-service
+  labels:
+    app: olivetti-classifier
+
+spec:
+  type: NodePort
+
+  # Routes traffic to pods whose labels match this selector.
+  selector:
+    app: olivetti-classifier
+
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80           # Port the Service listens on (cluster-internal)
+      targetPort: 5000   # Port on the Pod / container to forward to
+      nodePort: 30007    # Port exposed on the Node (must be 30000–32767)
+                         # Access via:  minikube ip → <ip>:30007
+                         # or:          minikube service olivetti-classifier-service --url
