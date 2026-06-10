@@ -101,7 +101,7 @@ python test.py
 
 ```bash
 python app.py
-# Visit http://127.0.0.1:5000
+# Visit http://127.0.0.1:5001
 ```
 
 ---
@@ -133,8 +133,8 @@ docker build -t g25ai1006/olivetti-classifier:latest .
 ### Test locally
 
 ```bash
-docker run -p 5001:5000 YOUR_USERNAME/olivetti-classifier:latest
-# Visit http://localhost:5000
+docker run -p 5001:5000 g25ai1006/olivetti-classifier:latest
+# Visit http://localhost:5001
 ```
 
 ### Push to Docker Hub
